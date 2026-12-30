@@ -1,0 +1,49 @@
+name: Cell tracking viewer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - visualization/viewer/**
+      - .github/workflows/viewer-pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: visualization/viewer
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r tests/requirements.txt
+      # Uses the Chrome installed on the runner and invented data only.
+      - run: python -m pytest tests
+      - run: python build.py
+      # Only the built files are uploaded, never the repository.
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: visualization/viewer/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

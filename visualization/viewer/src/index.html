@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Blocks every outgoing request except loading the app's own scripts and styles. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Cell Tracking</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header id="topbar">
+  <h1>Cell Tracking</h1>
+  <button id="open" class="plain">
+    <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><path d="M1 14V2h6l2 2h10v10z"/></svg>
+    Open Local Data
+  </button>
+  <input id="files" type="file" multiple accept=".tif,.tiff,.xml" hidden>
+  <span id="filename"></span>
+  <details id="issues" hidden><summary></summary><ul></ul></details>
+  <span id="status" role="status"></span>
+</header>
+
+<main id="workspace">
+  <aside id="sidebar">
+    <section id="tracks">
+      <h2>Tracks <span id="track-count"></span></h2>
+      <input id="search" type="text" inputmode="numeric" placeholder="Search Track ID" aria-label="Search Track ID" autocomplete="off">
+      <label class="check"><input id="current-only" type="checkbox"> Current frame only</label>
+      <div class="row head"><span>Track ID</span><span>Frames</span></div>
+      <div id="track-list" role="listbox" aria-label="Tracks"></div>
+    </section>
+    <section id="selected">
+      <h2>Selected Track</h2>
+      <div id="selected-body"></div>
+    </section>
+    <section id="channels">
+      <details open>
+        <summary><h2>Channels</h2></summary>
+        <div id="channel-rows"></div>
+        <p id="peek-hint">Hold <kbd>Space</kbd> for Brightfield</p>
+      </details>
+    </section>
+  </aside>
+
+  <section id="viewer">
+    <div id="toolbar">
+      <label class="check"><input id="layer-raw" type="checkbox" checked> Raw Image</label>
+      <label class="check"><input id="layer-seg" type="checkbox" checked> Segmentation</label>
+      <label class="check"><input id="layer-traj" type="checkbox"> Trajectory</label>
+      <i class="divider"></i>
+      <select id="traj-mode" aria-label="Trajectory mode"><option value="tail">Tail</option><option value="full">Full Track</option></select>
+      <label id="tail-box"><input id="tail" type="number" min="1" value="8" aria-label="Tail length in frames"> frames</label>
+      <span class="spacer"></span>
+      <div id="scope" role="group" aria-label="Overlay range">
+        <button data-scope="all">All</button><button data-scope="selected">Selected</button><button data-scope="lineage">Lineage</button>
+      </div>
+      <button id="fit">Fit</button>
+    </div>
+    <div id="stage">
+      <canvas id="canvas"></canvas>
+      <div id="tooltip" hidden></div>
+      <div id="note" hidden></div>
+      <div id="empty">
+        <h2 id="empty-title">Open one TIFF image and its TrackMate XML</h2>
+        <p id="empty-text"></p>
+        <button id="empty-open" class="primary">Open Local Data</button>
+        <p class="quiet">You can select both files at once, or drop them here. The files are read in this browser only and are never uploaded.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<section id="timeline">
+  <div id="timebar">
+    <h2 id="lineage-title">Lineage</h2>
+    <i class="divider"></i>
+    <button id="prev" class="plain" aria-label="Previous frame" title="Previous frame (Left arrow)"><svg viewBox="0 0 16 16"><path d="M2 2h2v12H2zM14 2v12L5 8z"/></svg></button>
+    <button id="play" class="plain" aria-label="Play" title="Play or pause (P)"><svg viewBox="0 0 16 16"><path class="i-play" d="M3 1l11 7-11 7z"/><path class="i-pause" d="M3 2h4v12H3zM9 2h4v12H9z"/></svg></button>
+    <button id="next" class="plain" aria-label="Next frame" title="Next frame (Right arrow)"><svg viewBox="0 0 16 16"><path d="M12 2h2v12h-2zM2 2v12l9-6z"/></svg></button>
+    <i class="divider"></i>
+    <span id="frame-readout">Frame –</span>
+    <span class="spacer"></span>
+    <button id="time-out" class="plain" aria-label="Zoom timeline out">−</button>
+    <button id="time-in" class="plain" aria-label="Zoom timeline in">+</button>
+    <button id="time-fit" title="Show all frames">Fit</button>
+  </div>
+  <div id="time-area">
+    <svg id="ruler"></svg>
+    <div id="tree-scroll"><svg id="tree"></svg></div>
+    <div id="playhead" hidden></div>
+  </div>
+</section>
+</body>
+</html>

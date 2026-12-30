@@ -1,0 +1,3 @@
+# Commit notebooks without outputs (images and printed values).
+# Each clone must define the filter once; see "Notebooks" in README.md.
+*.ipynb filter=strip-notebook

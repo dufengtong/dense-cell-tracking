@@ -1,0 +1,34 @@
+# Unpublished data and large outputs: never upload
+*.tif
+*.tiff
+*.zip
+*.mp4
+*.pdf
+*.pptx
+*.xml
+data/*
+!data/data.ipynb
+processed/
+results/
+share/
+doc/
+logs/
+
+# Local material that shows or describes unpublished data: never upload
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+annotate/
+explainer/
+figs/
+report/
+report_web/
+visualization/DATA_REPORT.md
+visualization/viewer/tests/check_real_data.py
+
+# System files
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/

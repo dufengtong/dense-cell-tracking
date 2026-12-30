@@ -1,0 +1,287 @@
+// Image canvas: raw image, outlines, trajectories, zoom and pan.
+// The spatial view (scale, tx, ty) lives here and is changed only by the wheel, dragging and Fit.
+import { composite } from '../data/channels.js';
+import { COLORS, inScope, relation, trackLabel } from '../format.js';
+
+const MAX_SCALE = 60;
+
+export class ImageView {
+  constructor(canvas, tooltip, { onPick }) {
+    this.canvas = canvas;
+    this.tooltip = tooltip;
+    this.onPick = onPick;
+    this.ctx = canvas.getContext('2d');
+    this.bitmap = document.createElement('canvas');
+    this.reset();
+    this.bindPointer();
+    new ResizeObserver(() => this.resize()).observe(canvas);
+  }
+
+  reset() {
+    this.state = null;
+    this.bitmapKey = '';
+    this.bitmap.width = this.bitmap.height = 0;
+    this.view = { scale: 1, tx: 0, ty: 0 };
+    this.fitted = true;
+    this.hover = null;
+    this.tooltip.hidden = true;
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  // Pixel centres are at integer coordinates, so pixel 0 covers -0.5 to 0.5.
+  toScreen(x, y) {
+    const { scale, tx, ty } = this.view;
+    return [(x + 0.5) * scale + tx, (y + 0.5) * scale + ty];
+  }
+
+  toImage(px, py) {
+    const { scale, tx, ty } = this.view;
+    return [(px - tx) / scale - 0.5, (py - ty) / scale - 0.5];
+  }
+
+  fit() {
+    if (!this.state) return;
+    const { x, y } = this.state.dataset.images.shape;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!w || !h) return;
+    const scale = Math.min(w / x, h / y);
+    this.view = { scale, tx: (w - x * scale) / 2, ty: (h - y * scale) / 2 };
+    this.fitted = true;
+    this.draw();
+  }
+
+  resize() {
+    const ratio = window.devicePixelRatio || 1;
+    this.canvas.width = Math.round(this.canvas.clientWidth * ratio);
+    this.canvas.height = Math.round(this.canvas.clientHeight * ratio);
+    if (this.fitted) this.fit();
+    else this.draw();
+  }
+
+  zoomAt(px, py, factor) {
+    const { x, y } = this.state.dataset.images.shape;
+    const fitScale = Math.min(this.canvas.clientWidth / x, this.canvas.clientHeight / y);
+    const scale = Math.min(MAX_SCALE, Math.max(fitScale * 0.5, this.view.scale * factor));
+    const k = scale / this.view.scale;
+    this.view = { scale, tx: px - (px - this.view.tx) * k, ty: py - (py - this.view.ty) * k };
+    this.fitted = false;
+    this.draw();
+  }
+
+  bindPointer() {
+    const { canvas } = this;
+    let drag = null;
+    const local = (e) => {
+      const box = canvas.getBoundingClientRect();
+      return [e.clientX - box.left, e.clientY - box.top];
+    };
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!this.state) return;
+      const lines = e.deltaMode === 1 ? 16 : 1;
+      const delta = Math.max(-200, Math.min(200, e.deltaY * lines));
+      this.zoomAt(...local(e), Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.002)));
+    }, { passive: false });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.state) return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = { start: local(e), view: this.view, moved: false };
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.state) return;
+      const [px, py] = local(e);
+      if (!drag) return this.setHover(this.objectAt(px, py), px, py);
+      const dx = px - drag.start[0];
+      const dy = py - drag.start[1];
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      canvas.classList.add('dragging');
+      this.setHover(null);
+      this.view = { ...drag.view, tx: drag.view.tx + dx, ty: drag.view.ty + dy };
+      this.fitted = false;
+      this.draw();
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (drag && !drag.moved && this.state) {
+        const object = this.objectAt(...local(e));
+        if (object) this.onPick(object);
+      }
+      drag = null;
+      canvas.classList.remove('dragging');
+    });
+    canvas.addEventListener('pointercancel', () => { drag = null; canvas.classList.remove('dragging'); });
+    canvas.addEventListener('pointerleave', () => this.setHover(null));
+    canvas.addEventListener('dblclick', (e) => { if (this.state && !this.objectAt(...local(e))) this.fit(); });
+  }
+
+  // All objects can be picked, also those hidden by the overlay range; hovering outlines them.
+  objectAt(px, py) {
+    const [x, y] = this.toImage(px, py);
+    let best = null;
+    let bestDistance = Infinity;
+    for (const object of this.state.dataset.objectsByFrame[this.state.frame]) {
+      const distance = Math.hypot(object.x - x, object.y - y);
+      const reach = Math.max(object.radius ?? 0, 6 / this.view.scale);
+      const hit = object.geometry.type === 'polygon' ? insidePolygon(object.geometry.points, x, y) : distance <= reach;
+      if (hit && distance < bestDistance) [best, bestDistance] = [object, distance];
+    }
+    return best;
+  }
+
+  setHover(object, px, py) {
+    if (object !== this.hover) {
+      this.hover = object;
+      this.canvas.classList.toggle('over', !!object);
+      if (this.state) this.draw();
+    }
+    this.tooltip.hidden = !object;
+    if (!object) return;
+    const name = object.trackId === null ? 'Untracked' : `Track ${trackLabel(object.trackId)}`;
+    this.tooltip.textContent = `${name} · Spot ${object.objectId}`;
+    this.tooltip.style.left = `${Math.min(px + 14, this.canvas.clientWidth - 170)}px`;
+    this.tooltip.style.top = `${Math.min(py + 14, this.canvas.clientHeight - 30)}px`;
+  }
+
+  render(state) {
+    const isNew = this.state?.dataset !== state.dataset;
+    if (this.state?.frame !== state.frame) this.setHover(null);
+    this.state = state;
+    if (isNew) this.fit();
+    else this.draw();
+  }
+
+  updateBitmap(channels) {
+    const { dataset, frame } = this.state;
+    const key = JSON.stringify([frame, channels.map((c) => [c.visible, c.min, c.max])]);
+    if (key === this.bitmapKey) return;
+    const { x, y } = dataset.images.shape;
+    this.bitmap.width = x;
+    this.bitmap.height = y;
+    this.bitmap.getContext('2d').putImageData(new ImageData(composite(dataset.images, frame, channels), x, y), 0, 0);
+    this.bitmapKey = key;
+  }
+
+  draw() {
+    const { ctx, state } = this;
+    if (!state) return;
+    const ratio = window.devicePixelRatio || 1;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.clientWidth, this.canvas.clientHeight);
+    if (state.layers.raw || state.peek) {
+      // While Space is held, only brightfield is drawn. The channel settings are not touched.
+      const channels = state.peek
+        ? state.channels.map((c) => ({ ...c, visible: c.role === 'brightfield' }))
+        : state.channels;
+      this.updateBitmap(channels);
+      const { scale, tx, ty } = this.view;
+      ctx.imageSmoothingEnabled = scale < 1;
+      ctx.drawImage(this.bitmap, tx, ty, this.bitmap.width * scale, this.bitmap.height * scale);
+    }
+    if (state.layers.trajectory) this.drawTrajectories();
+    const objects = state.dataset.objectsByFrame[state.frame];
+    if (state.layers.segmentation) {
+      // Draw the selected family last so that neighbours do not cover it.
+      const rank = { other: 0, family: 1, selected: 2 };
+      objects.filter((o) => inScope(state, o.trackId))
+        .sort((a, b) => rank[relation(state, a.trackId)] - rank[relation(state, b.trackId)])
+        .forEach((o) => this.drawObject(o));
+    }
+    if (this.hover) this.drawOutline(this.hover, '#ffffff', 1.5);
+  }
+
+  drawObject(object) {
+    const { ctx, state } = this;
+    const kind = relation(state, object.trackId);
+    const picked = state.untracked?.objectId === object.objectId;
+    this.drawOutline(object, picked ? '#ffffff' : COLORS[kind], kind === 'other' && !picked ? 1 : 2.25);
+    if (kind === 'other') return;
+    const [x, y] = this.toScreen(object.x, object.y);
+    const right = object.geometry.type === 'polygon'
+      ? object.geometry.points.reduce((m, v, i) => (i % 2 ? m : Math.max(m, v)), -Infinity) - object.x
+      : object.radius ?? 0;
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillStyle = COLORS[kind];
+    const at = [trackLabel(object.trackId), x + right * this.view.scale + 7, y];
+    ctx.strokeText(...at);
+    ctx.fillText(...at);
+  }
+
+  drawOutline(object, color, width) {
+    const { ctx } = this;
+    ctx.beginPath();
+    const { type, points } = object.geometry;
+    const [x, y] = this.toScreen(object.x, object.y);
+    if (type === 'polygon') {
+      for (let i = 0; i < points.length; i += 2) ctx.lineTo(...this.toScreen(points[i], points[i + 1]));
+      ctx.closePath();
+    } else if (type === 'circle') {
+      ctx.setLineDash([5, 4]); // position and size only, not a real outline
+      ctx.arc(x, y, object.radius * this.view.scale, 0, 2 * Math.PI);
+    } else {
+      ctx.arc(x, y, 3, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  drawTrajectories() {
+    const { ctx, state } = this;
+    ctx.lineCap = 'round';
+    for (const { kind, points } of trajectories(state)) {
+      ctx.strokeStyle = ctx.fillStyle = COLORS[kind];
+      ctx.lineWidth = kind === 'other' ? 1.25 : 2.25;
+      points.forEach((p, i) => {
+        const [x, y] = this.toScreen(p.x, p.y);
+        ctx.globalAlpha = p.alpha;
+        const before = points[i - 1];
+        ctx.beginPath();
+        if (before && before.frame === p.frame - 1) { // never bridge missing frames
+          ctx.moveTo(...this.toScreen(before.x, before.y));
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+        if (p.frame === state.frame) {
+          ctx.beginPath();
+          ctx.arc(x, y, 2.5, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// One path per track in the overlay range. A tail covers the current frame and the
+// `tail - 1` frames before it, and fades with age.
+export function trajectories(state) {
+  const { dataset, frame, trajectory: { mode, tail } } = state;
+  const paths = [];
+  for (const id of dataset.trackIds) {
+    if (!inScope(state, id)) continue;
+    const objects = dataset.tracks.get(id).objects;
+    const shown = mode === 'full' ? objects : objects.filter((o) => o.frame <= frame && o.frame > frame - tail);
+    if (!shown.length) continue;
+    paths.push({
+      trackId: id,
+      kind: relation(state, id),
+      points: shown.map((o) => ({ frame: o.frame, x: o.x, y: o.y, alpha: mode === 'full' ? 0.85 : 1 - (frame - o.frame) / tail })),
+    });
+  }
+  return paths;
+}
+
+export function insidePolygon(points, x, y) {
+  let inside = false;
+  for (let i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [points[i], points[i + 1], points[j], points[j + 1]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
