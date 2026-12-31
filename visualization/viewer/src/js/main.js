@@ -261,20 +261,21 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!state.dataset || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === 'Space') {
+  const key = e.key.toLowerCase();
+  if (e.code === 'Space' || key === 'p') {
+    if (!e.repeat) setPlaying(!state.playing);
+  } else if (key === 'b') {
     if (!state.peek && state.channels.some((c) => c.role === 'brightfield')) change((s) => { s.peek = true; });
   } else if (e.key === 'ArrowLeft') step(-1);
   else if (e.key === 'ArrowRight') step(1);
-  else if (e.key.toLowerCase() === 'p') { if (!e.repeat) setPlaying(!state.playing); }
   else if (e.key === 'Escape') clearSelection();
   else return;
   e.preventDefault();
 });
 const endPeek = () => { if (state.peek) change((s) => { s.peek = false; }); };
 window.addEventListener('keyup', (e) => {
-  if (e.code !== 'Space') return;
-  if (state.dataset && !isTyping(e.target)) e.preventDefault(); // no click on a focused button
-  endPeek();
+  if (e.code === 'Space' && state.dataset && !isTyping(e.target)) e.preventDefault(); // no click on a focused button
+  if (e.key.toLowerCase() === 'b') endPeek();
 });
 window.addEventListener('blur', endPeek);
 document.addEventListener('visibilitychange', () => { if (document.hidden) endPeek(); });

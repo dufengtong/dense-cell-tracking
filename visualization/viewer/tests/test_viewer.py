@@ -235,6 +235,29 @@ def test_playback_stops_at_the_end(loaded):
     assert state(page, "s.frame") == 11
 
 
+def test_space_toggles_playback(loaded):
+    page = loaded
+    page.keyboard.down("Space")
+    page.keyboard.down("Space")  # key repeat: must not toggle again
+    page.keyboard.up("Space")
+    assert state(page, "[s.playing, s.peek]") == [True, False]
+    page.keyboard.press("Space")
+    assert state(page, "s.playing") is False
+    # A focused button or checkbox must not also react to the key.
+    page.click("#play")
+    assert state(page, "s.playing") is True
+    page.keyboard.press("Space")
+    assert state(page, "s.playing") is False
+    page.click("#layer-seg")
+    page.keyboard.press("Space")
+    assert state(page, "[s.playing, s.layers.segmentation]") == [True, False]
+    page.keyboard.press("Space")
+    # Typing in the search box must not start playback.
+    page.click("#search")
+    page.keyboard.press("Space")
+    assert state(page, "s.playing") is False
+
+
 def test_timeline_zoom_and_image_zoom_are_independent(loaded):
     page = loaded
     page.locator("#track-list .row").nth(0).click()
@@ -289,7 +312,7 @@ def test_fit_and_double_click(loaded):
 BITMAP = "[...viewer.image.bitmap.getContext('2d').getImageData(30, 30, 1, 1).data]"
 
 
-def test_space_shows_brightfield_and_restores_channels(loaded):
+def test_holding_b_shows_brightfield_and_restores_channels(loaded):
     page = loaded
     page.locator(".channel input[type=number]").nth(1).fill("9000")
     page.keyboard.press("Enter")
@@ -297,19 +320,19 @@ def test_space_shows_brightfield_and_restores_channels(loaded):
     before = state(page, "JSON.stringify(s.channels)")
     assert '"max":9000' in before
     pixels = state(page, BITMAP)
-    page.keyboard.down("Space")
-    page.keyboard.down("Space")  # key repeat
+    page.keyboard.down("b")
+    page.keyboard.down("b")  # key repeat
     r, g, b, _ = state(page, BITMAP)
     assert r == g == b
     page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowLeft")
-    page.keyboard.up("Space")
+    page.keyboard.up("b")
     assert state(page, "JSON.stringify(s.channels)") == before
     assert state(page, BITMAP) == pixels
-    page.keyboard.down("Space")
+    page.keyboard.down("b")
     page.evaluate("window.dispatchEvent(new Event('blur'))")
     assert state(page, "s.peek") is False
-    page.keyboard.up("Space")
+    page.keyboard.up("b")
 
 
 def test_invalid_contrast_is_rejected(loaded):

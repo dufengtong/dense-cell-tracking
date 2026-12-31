@@ -168,7 +168,7 @@ export class ImageView {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, this.canvas.clientWidth, this.canvas.clientHeight);
     if (state.layers.raw || state.peek) {
-      // While Space is held, only brightfield is drawn. The channel settings are not touched.
+      // While B is held, only brightfield is drawn. The channel settings are not touched.
       const channels = state.peek
         ? state.channels.map((c) => ({ ...c, visible: c.role === 'brightfield' }))
         : state.channels;
