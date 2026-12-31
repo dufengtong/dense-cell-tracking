@@ -4,7 +4,7 @@ A web page for checking 2D cell tracking frame by frame: image, outlines, trajec
 
 ## Use it
 
-1. Open the page and click **Open Local Data**.
+1. Open [the page](https://dufengtong.github.io/dense-cell-tracking/) and click **Open Local Data**.
 2. Select the TIFF image and its TrackMate XML together, or one after the other.
 3. Click a cell, or a track in the list. The tree of its lineage appears below.
 
