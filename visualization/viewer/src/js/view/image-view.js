@@ -1,5 +1,5 @@
-// Image canvas: raw image, outlines, trajectories, zoom and pan.
-// The spatial view (scale, tx, ty) lives here and is changed only by the wheel, dragging and Fit.
+// Image canvas: raw image, outlines, trajectories and zoom.
+// The spatial view (scale, tx, ty) lives here and is changed only by the wheel, Fit and resizing.
 import { composite } from '../data/channels.js';
 import { COLORS, inScope, relation, trackLabel } from '../format.js';
 
@@ -39,14 +39,26 @@ export class ImageView {
     return [(px - tx) / scale - 0.5, (py - ty) / scale - 0.5];
   }
 
+  fitScale() {
+    const { x, y } = this.state.dataset.images.shape;
+    return Math.min(this.canvas.clientWidth / x, this.canvas.clientHeight / y);
+  }
+
   fit() {
-    if (!this.state) return;
+    if (!this.state || !this.canvas.clientWidth || !this.canvas.clientHeight) return;
+    this.setView(0, 0, 0);
+  }
+
+  // The only place that changes the view. The image is never smaller than Fit. Along each axis it
+  // is centred if it is smaller than the canvas, and otherwise covers the canvas without a gap.
+  setView(scale, tx, ty) {
     const { x, y } = this.state.dataset.images.shape;
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    if (!w || !h) return;
-    const scale = Math.min(w / x, h / y);
-    this.view = { scale, tx: (w - x * scale) / 2, ty: (h - y * scale) / 2 };
-    this.fitted = true;
+    const fitScale = this.fitScale();
+    this.fitted = scale <= fitScale;
+    if (this.fitted) scale = fitScale;
+    const place = (offset, room) => (room >= 0 ? room / 2 : Math.min(0, Math.max(room, offset)));
+    this.view = { scale, tx: place(tx, w - x * scale), ty: place(ty, h - y * scale) };
     this.draw();
   }
 
@@ -55,22 +67,18 @@ export class ImageView {
     this.canvas.width = Math.round(this.canvas.clientWidth * ratio);
     this.canvas.height = Math.round(this.canvas.clientHeight * ratio);
     if (this.fitted) this.fit();
-    else this.draw();
+    else this.setView(this.view.scale, this.view.tx, this.view.ty);
   }
 
   zoomAt(px, py, factor) {
-    const { x, y } = this.state.dataset.images.shape;
-    const fitScale = Math.min(this.canvas.clientWidth / x, this.canvas.clientHeight / y);
-    const scale = Math.min(MAX_SCALE, Math.max(fitScale * 0.5, this.view.scale * factor));
+    const scale = Math.max(this.fitScale(), Math.min(MAX_SCALE, this.view.scale * factor));
     const k = scale / this.view.scale;
-    this.view = { scale, tx: px - (px - this.view.tx) * k, ty: py - (py - this.view.ty) * k };
-    this.fitted = false;
-    this.draw();
+    this.setView(scale, px - (px - this.view.tx) * k, py - (py - this.view.ty) * k);
   }
 
   bindPointer() {
     const { canvas } = this;
-    let drag = null;
+    let press = null;
     const local = (e) => {
       const box = canvas.getBoundingClientRect();
       return [e.clientX - box.left, e.clientY - box.top];
@@ -83,34 +91,24 @@ export class ImageView {
       this.zoomAt(...local(e), Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.002)));
     }, { passive: false });
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !this.state) return;
-      canvas.setPointerCapture(e.pointerId);
-      drag = { start: local(e), view: this.view, moved: false };
+      if (e.button === 0 && this.state) press = local(e);
     });
     canvas.addEventListener('pointermove', (e) => {
       if (!this.state) return;
       const [px, py] = local(e);
-      if (!drag) return this.setHover(this.objectAt(px, py), px, py);
-      const dx = px - drag.start[0];
-      const dy = py - drag.start[1];
-      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-      drag.moved = true;
-      canvas.classList.add('dragging');
-      this.setHover(null);
-      this.view = { ...drag.view, tx: drag.view.tx + dx, ty: drag.view.ty + dy };
-      this.fitted = false;
-      this.draw();
+      this.setHover(this.objectAt(px, py), px, py);
     });
+    // Dragging does not move the image, and a press that moved is not a click.
     canvas.addEventListener('pointerup', (e) => {
-      if (drag && !drag.moved && this.state) {
-        const object = this.objectAt(...local(e));
+      const [px, py] = local(e);
+      if (press && this.state && Math.hypot(px - press[0], py - press[1]) < 4) {
+        const object = this.objectAt(px, py);
         if (object) this.onPick(object);
       }
-      drag = null;
-      canvas.classList.remove('dragging');
+      press = null;
     });
-    canvas.addEventListener('pointercancel', () => { drag = null; canvas.classList.remove('dragging'); });
-    canvas.addEventListener('pointerleave', () => this.setHover(null));
+    canvas.addEventListener('pointercancel', () => { press = null; });
+    canvas.addEventListener('pointerleave', () => { press = null; this.setHover(null); });
     canvas.addEventListener('dblclick', (e) => { if (this.state && !this.objectAt(...local(e))) this.fit(); });
   }
 

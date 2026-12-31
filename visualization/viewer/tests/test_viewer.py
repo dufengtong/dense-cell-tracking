@@ -298,12 +298,59 @@ def test_fit_and_double_click(loaded):
     assert state(page, VIEW) != fit
     page.click("#fit")
     assert state(page, VIEW) == fit
-    page.mouse.move(700, 300)
-    page.mouse.down()
-    page.mouse.move(760, 330, steps=3)
-    page.mouse.up()
+    page.locator("#canvas").hover(position={"x": 300, "y": 200})
+    page.mouse.wheel(0, -200)
     assert state(page, VIEW) != fit
     click_image(page, 45, 15, click_count=2)
+    assert state(page, VIEW) == fit
+
+
+def test_dragging_does_not_move_the_image(loaded):
+    page = loaded
+    box = page.locator("#canvas").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    for zoom in (0, -200):
+        page.mouse.move(x, y)
+        page.mouse.wheel(0, zoom)
+        before = state(page, VIEW)
+        page.mouse.down()
+        page.mouse.move(x + 90, y + 60, steps=5)
+        page.mouse.up()
+        assert state(page, VIEW) == before
+        assert state(page, "s.trackId") is None
+
+
+def test_zoom_keeps_the_point_under_the_mouse(loaded):
+    page = loaded
+    box = page.locator("#canvas").bounding_box()
+    px, py = box["width"] / 2 + 40, box["height"] / 2 - 30
+    under = lambda: page.evaluate("([x, y]) => viewer.image.toImage(x, y)", [px, py])
+    page.mouse.move(box["x"] + px, box["y"] + py)
+    # Zoom in first, so that the image covers the canvas in both directions.
+    for _ in range(3):
+        page.mouse.wheel(0, -200)
+        settle(page)
+    before = under()
+    page.mouse.wheel(0, -200)
+    settle(page)
+    assert under() == pytest.approx(before, abs=0.01)  # the browser rounds mouse positions to 1/64 px
+
+
+def test_zooming_out_elsewhere_leaves_no_gap_and_ends_at_fit(loaded):
+    page = loaded
+    fit = state(page, VIEW)
+    box = page.locator("#canvas").bounding_box()
+    gap = """(() => { const i = viewer.image, v = i.view, n = s.dataset.images.shape;
+      const side = (offset, size, room) => size <= room ? Math.abs(offset - (room - size) / 2) : Math.max(offset, room - size - offset);
+      return Math.max(side(v.tx, n.x * v.scale, i.canvas.clientWidth), side(v.ty, n.y * v.scale, i.canvas.clientHeight)); })()"""
+    page.mouse.move(box["x"] + 5, box["y"] + 5)
+    for _ in range(4):
+        page.mouse.wheel(0, -200)
+        assert state(page, gap) < 1e-6
+    page.mouse.move(box["x"] + box["width"] - 5, box["y"] + box["height"] - 5)
+    for _ in range(6):
+        page.mouse.wheel(0, 200)
+        assert state(page, gap) < 1e-6
     assert state(page, VIEW) == fit
 
 

@@ -14,7 +14,7 @@ A web page for checking 2D cell tracking frame by frame: image, outlines, trajec
 | Space or P | Play / pause |
 | Hold B | Show brightfield only |
 | Esc | Clear the selection |
-| Wheel / drag on the image | Zoom / pan |
+| Wheel on the image | Zoom at the mouse position. To see another area, zoom out and zoom in there |
 | Double-click empty image area, or Fit | Show the whole image |
 | Drag the playhead or the ruler | Change the frame |
 | Wheel / drag on the tree | Zoom / pan in time; drag up or down if the tree is tall |
