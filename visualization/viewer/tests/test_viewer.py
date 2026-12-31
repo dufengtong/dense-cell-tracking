@@ -15,6 +15,7 @@ def track_table(page):
 def load(page, tif, xml):
     page.set_input_files("#files", files(tif, xml))
     page.wait_for_selector("#status.ok, #empty.error")
+    settle(page)  # the page is redrawn one frame after the status changes
     return None if page.locator("#empty").is_hidden() else page.locator("#empty").inner_text()
 
 
@@ -433,3 +434,37 @@ def test_site_contains_only_listed_files(site):
     import build
     found = {re.sub(r"^app-\w+/", "", str(p.relative_to(site))) for p in site.rglob("*") if p.is_file()}
     assert found == {"index.html", *build.FILES}
+
+
+# ---- Clearing the selection and outline style ----
+
+def test_clicking_the_selected_track_again_clears_the_selection(loaded):
+    page = loaded
+    row = page.locator("#track-list .row").nth(1)
+    page.locator("#canvas").hover(position={"x": 300, "y": 200})
+    page.mouse.wheel(0, -200)
+    row.click()
+    assert state(page, "[s.trackId, s.scope]") == [2, "lineage"]
+    before = state(page, f"[s.frame, {VIEW}]")
+    row.click()
+    assert state(page, "[s.trackId, s.scope]") == [None, "all"]
+    assert state(page, f"[s.frame, {VIEW}]") == before
+    assert page.locator("#track-list .row[aria-selected=true]").count() == 0
+    row.click()
+    page.locator("#track-list .row").nth(3).click()  # another track: switch, do not clear
+    assert state(page, "s.trackId") == 4
+
+
+def test_outlines_are_solid_white_with_a_dark_edge(loaded):
+    page = loaded
+    page.mouse.move(2, 2)
+    strokes = state(page, """(() => {
+      const { image } = viewer, { ctx } = image, seen = [];
+      ctx.stroke = function () { seen.push([this.strokeStyle, this.lineWidth]); };
+      image.draw();
+      delete ctx.stroke;
+      return seen; })()""")
+    assert strokes and len(strokes) % 2 == 0
+    for edge, line in zip(strokes[::2], strokes[1::2]):
+        assert edge == ["rgba(0, 0, 0, 0.75)", 4]
+        assert line == ["#ffffff", 2]

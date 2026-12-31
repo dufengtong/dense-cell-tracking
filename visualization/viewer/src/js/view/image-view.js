@@ -5,6 +5,9 @@ import { COLORS, inScope, relation, trackLabel } from '../format.js';
 
 const MAX_SCALE = 60;
 
+// Outline widths in screen pixels. Each outline has a dark edge, to stay visible on brightfield.
+const OUTLINE = { color: '#ffffff', edge: 'rgba(0,0,0,0.75)', other: 2, selected: 3, highlight: 3.5 };
+
 export class ImageView {
   constructor(canvas, tooltip, { onPick }) {
     this.canvas = canvas;
@@ -184,15 +187,15 @@ export class ImageView {
         .sort((a, b) => rank[relation(state, a.trackId)] - rank[relation(state, b.trackId)])
         .forEach((o) => this.drawObject(o));
     }
-    if (this.hover) this.drawOutline(this.hover, '#ffffff', 1.5);
+    if (this.hover) this.drawOutline(this.hover, OUTLINE.color, OUTLINE.highlight);
   }
 
   drawObject(object) {
     const { ctx, state } = this;
     const kind = relation(state, object.trackId);
     const picked = state.untracked?.objectId === object.objectId;
-    this.drawOutline(object, picked ? '#ffffff' : COLORS[kind], kind === 'other' && !picked ? 1 : 2.25);
-    if (kind === 'other') return;
+    if (kind === 'other') return this.drawOutline(object, OUTLINE.color, picked ? OUTLINE.highlight : OUTLINE.other);
+    this.drawOutline(object, COLORS[kind], OUTLINE.selected);
     const [x, y] = this.toScreen(object.x, object.y);
     const right = object.geometry.type === 'polygon'
       ? object.geometry.points.reduce((m, v, i) => (i % 2 ? m : Math.max(m, v)), -Infinity) - object.x
@@ -223,9 +226,11 @@ export class ImageView {
       ctx.fillStyle = color;
       ctx.fill();
     }
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.stroke();
+    for (const [style, lineWidth] of [[OUTLINE.edge, width + 2], [color, width]]) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
     ctx.setLineDash([]);
   }
 

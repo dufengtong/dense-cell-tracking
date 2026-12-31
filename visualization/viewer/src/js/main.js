@@ -38,7 +38,11 @@ const timeline = new Timeline($('time-area'), {
   onFrame: (frame) => { setPlaying(false); setFrame(frame); },
   onBranch: (id, frame) => selectTrack(id, frame),
 });
-const sidebar = new Sidebar({ onSelect: (id) => selectTrack(id), onChange: change });
+const sidebar = new Sidebar({
+  // Clicking the selected track again clears the selection.
+  onSelect: (id) => (id === state.trackId ? clearSelection() : selectTrack(id)),
+  onChange: change,
+});
 
 function change(update) {
   update(state);

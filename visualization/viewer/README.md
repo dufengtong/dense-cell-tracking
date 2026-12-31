@@ -13,7 +13,7 @@ A web page for checking 2D cell tracking frame by frame: image, outlines, trajec
 | Left / Right | Previous / next frame |
 | Space or P | Play / pause |
 | Hold B | Show brightfield only |
-| Esc | Clear the selection |
+| Click the selected track in the list again, or Esc | Clear the selection and show all cells |
 | Wheel on the image | Zoom at the mouse position. To see another area, zoom out and zoom in there |
 | Double-click empty image area, or Fit | Show the whole image |
 | Drag the playhead or the ruler | Change the frame |
